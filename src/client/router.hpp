@@ -1,0 +1,19 @@
+#include "hash_ring.hpp"
+#include "config.hpp"
+
+#include <string_view>
+
+namespace kv
+{
+    class router {
+    public:
+        explicit router(const cluster_config& cfg);
+
+        const node_config* route (std::string_view key) const;
+
+    private:
+        cluster_config cfg_;
+        consistent_hash ch_;
+
+    };
+} // namespace kv
