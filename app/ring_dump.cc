@@ -1,135 +1,144 @@
 #include "hash_ring.hpp"
 #include "parse.hpp"
 
-#include <cstdio>
+#include <algorithm>
+#include <cinttypes>
 #include <cstdint>
-#include <sstream>
+#include <cstdio>
+#include <iterator>
+#include <map>
+#include <random>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
-#include <system_error>
-#include <map>
-#include <cinttypes>
-#include <random>
 
-
-int main(int arg_count, char** arg_val) {
-    //提前初始化。如果没有给节点和键，用默认值
+int main(int argc, char** argv) {
     std::uint32_t vnodes = 64;
     std::uint32_t keys = 100000u;
-    std::vector<std::string> nodes;
 
-    for(int i = 1 ; i < arg_count ; ++i) {
-        std::string_view temp_val = arg_val[i];
-        //前缀判断：指令：vnodes？keys？还是添加的node？还是错误数据？
-        //指令 "-"
-        if(temp_val.starts_with("-")) {
-            //vnodes添加
-            if(temp_val.starts_with("--vnodes=")) {
-                //如果添加失败，说明vnodes数据有问题
-                if(!parse::parse_u32(temp_val.substr(9),vnodes)) {
-                    fprintf(stderr, "--vnodes get error\n");
-                    return 2;
-                }
-            }else if(temp_val.starts_with("--keys=")) {//keys添加
-                //如果添加失败，说明keys数据有问题
-                if(!parse::parse_u32(temp_val.substr(7),keys)) {
-                    fprintf(stderr, "--keys get error\n");
-                    return 2;
-                }
-            }else {//如果都不是，说明是错误指令
-                fprintf(stderr, "UKNOWN OPTION\n");
+    std::vector<std::string> nodes;
+    std::set<std::string> node_set;
+
+    for (int i = 1; i < argc; ++i) {
+        std::string_view arg = argv[i];
+
+        if (arg.starts_with("--vnodes=")) {
+            if (!parse::parse_u32(arg.substr(9), vnodes)) {
+                std::fprintf(stderr, "invalid --vnodes value\n");
                 return 2;
             }
-        }else if(temp_val.starts_with("node-")) {//node添加
-            //接收数据
-            nodes.emplace_back(temp_val);
-        }else {
-            fprintf(stderr, "Ukown parse\n");
+        } else if (arg.starts_with("--keys=")) {
+            if (!parse::parse_u32(arg.substr(7), keys)) {
+                std::fprintf(stderr, "invalid --keys value\n");
+                return 2;
+            }
+        } else if (arg.starts_with("-")) {
+            std::fprintf(stderr, "unknown option: %.*s\n",
+                         static_cast<int>(arg.size()), arg.data());
             return 2;
+        } else {
+            std::string name(arg);
+            if (!node_set.insert(name).second) {
+                std::fprintf(stderr, "duplicate node: %s\n", name.c_str());
+                return 2;
+            }
+            nodes.push_back(name);
         }
     }
 
-    //数据检验：vnodes为0？node为空？
-    if(nodes.empty()) {
-        fprintf(stderr, "The nodes have nothing!\n");
+    if (nodes.empty()) {
+        std::fprintf(stderr, "no nodes provided\n");
         return 2;
     }
 
-    if(vnodes <= 0) {
-        fprintf(stderr, "The vnode_num is zero or less than zero!\n");
+    if (vnodes == 0 || vnodes > kv::consistent_hash::MaxVNodes) {
+        std::fprintf(stderr, "vnode count must be in [1, %u]\n",
+                     static_cast<unsigned>(kv::consistent_hash::MaxVNodes));
         return 2;
     }
 
-    //拿出hash_ring接口
-    consistent_hash ch;
-
-    //拿到数据了
-    for(auto& node : nodes) {
-        ch.add_node(node, vnodes);
+    if (keys == 0) {
+        std::fprintf(stderr, "keys must be greater than 0\n");
+        return 2;
     }
 
-    //拿到node的个数
-    //size_t node_sizes = nodes.size();
-    //定义长度数组
+    kv::consistent_hash ring;
+    for (const auto& node : nodes) {
+        ring.add_node(node, vnodes);
+    }
+
     struct node_stat {
         std::uint64_t arc = 0;
-        std::uint32_t counts = 0;
+        std::uint32_t points = 0;
     };
-    std::map<std::string, node_stat> node_counts;//node->states
-    std::map<std::string, std::uint32_t> hits;//命中：节点->个数
-    size_t miss = 0;//未命中
-    double max_percent = 0;//最忙节点百分数
 
-    {//确定temp_dump的生命周期
-        auto temp_dump = ch.dump();//拿到快照
-        //判空
-        if(temp_dump.empty()) {
-            fprintf(stderr, "The dump is empty\n");
+    std::map<std::string, node_stat> stats;
+    for (const auto& node : nodes) {
+        stats[node];
+    }
+
+    auto points = ring.dump();
+    if (points.empty()) {
+        std::fprintf(stderr, "ring is empty\n");
+        return 1;
+    }
+
+    for (auto it = points.begin(); it != points.end(); ++it) {
+        auto next = std::next(it);
+        const auto& owner =
+            (next == points.end() ? points.begin() : next)->second;
+        auto& stat = stats[owner];
+
+        if (next == points.end()) {
+            stat.arc += (1ULL << 32) - it->first + points.begin()->first;
+        } else {
+            stat.arc += next->first - it->first;
+        }
+        ++stat.points;
+    }
+
+    std::map<std::string, std::uint32_t> hits;
+    std::mt19937 rng(42);
+    std::uniform_int_distribution<std::uint32_t> dist;
+
+    for (std::uint32_t i = 0; i < keys; ++i) {
+        std::string key = "key-" + std::to_string(dist(rng));
+        auto node = ring.route(key);
+        if (!node) {
+            std::fprintf(stderr, "route failed\n");
             return 1;
         }
-        auto it = temp_dump.begin();
-        while(it != temp_dump.end()) {
-            auto nxt = std::next(it);
-            auto& cur = node_counts[(nxt == temp_dump.end() ? temp_dump.begin() : nxt)->second];
-            //如果迭代器指向的是环的最后一个，则跟第一个比较
-            if(nxt == temp_dump.end()) {
-                cur.arc += (1ull << 32) - it->first + temp_dump.begin()->first;
-            }else{
-                //如果迭代器不指向最后一个 
-                cur.arc += std::next(it)->first - it->first;
-            }
-            ++cur.counts;
-            it = nxt;
-        }
-        //拿到随机的key
-        std::mt19937 rng(42);
-        std::uniform_int_distribution<std::uint32_t> dist;
-        for(std::uint32_t i = 0 ; i < keys ; ++i) {
-            std::string k = "key-" + std::to_string(dist(rng));
-            if(auto node = ch.route(k)) ++hits[*node];
-            else ++miss;
-        }
+        ++hits[*node];
     }
 
-    //打印部分
-    double total_node = 0.00;//总量
-    double total_key = 0.00;//key总量
-    fprintf(stdout, "     node     |   point   |    per%%    |    key%%   |   diff   |\n");
-    for(const auto& nc : node_counts) {
-        auto& cur = nc.first;
-        double per = double(nc.second.arc) * 100 / 4294967296.0;
-        double key_per = 0;
-        if(hits.contains(cur)) {
-            key_per = double(hits[cur]) * 100 / double(keys);
-        }
-        fprintf(stdout, " %-12s | %9" PRIu32 " | %10.2f |%10.2f | %8.2f |\n",nc.first.c_str(), nc.second.counts, per, key_per, per - key_per);
-        total_node += per;
-        total_key += key_per;
-        max_percent = std::max(max_percent, per);
-    }
-    fprintf(stdout, "\ntotal_node = %.2f\n", total_node);
-    fprintf(stdout, "total_key = %.2f\n", total_key);
-    fprintf(stdout, "skew = %.3f\n", max_percent / (100.0 / nodes.size()));
+    double total_arc = 0.0;
+    double total_key = 0.0;
+    double max_percent = 0.0;
 
+    std::printf("%-12s | %9s | %10s | %10s | %10s |\n", "node", "points", "arc%", "key%", "diff");
+
+    for (const auto& [name, stat] : stats) {
+        double arc_percent = static_cast<double>(stat.arc) * 100.0 / 4294967296.0;
+
+        auto hit_it = hits.find(name);
+        double key_percent =
+            hit_it == hits.end() ? 0.0 : static_cast<double>(hit_it->second) * 100.0 
+            / static_cast<double>(keys);
+
+        std::printf("%-12s | %9" PRIu32 " | %10.2f | %10.2f | %10.2f |\n",
+                    name.c_str(), stat.points, arc_percent, key_percent, 
+                    arc_percent - key_percent);
+
+        total_arc += arc_percent;
+        total_key += key_percent;
+        max_percent = std::max(max_percent, arc_percent);
+    }
+
+    std::printf("\ntotal_arc = %.2f\n", total_arc);
+    std::printf("total_key = %.2f\n", total_key);
+    std::printf("skew = %.3f\n",
+                max_percent / (100.0 / static_cast<double>(nodes.size())));
+
+    return 0;
 }
