@@ -25,17 +25,26 @@ struct node_config {
 
 struct cluster_config {
 
-    // Caller should use path instead of using conf,
-    // so that it is flexible to put config in
+    //  Caller should use path instead of using conf,
+    //  so that it is flexible to put config in
+    /*  default path named cluster.config 
+        [vnodes]
+        default_nodes_size = default
+
+        [nodes]
+        nodes_name_1    addr_and_host
+        ...
+        nodes_name_n    addr_and_host
+    */
     bool load_config(const std::string& path, std::string* err = nullptr);
 
     void build_ring(kv::consistent_hash& ch) const;
 
     const node_config* find_node(std::string_view server_name) const;
 private:
-    // Caller should know that the default_vnodes only can change in function
-    // load_config, and if not declared the default the default-default has
-    // been declared on DEFAULT_V_NODES_CNT!
+    //  Caller should know that the default_vnodes only can change in function
+    //  load_config, and if not declared the default the default-default has
+    //  been declared on DEFAULT_V_NODES_CNT!
     std::vector<node_config> nodes_{};
     std::uint32_t default_vnodes_ = DEFAULT_V_NODES_CNT;
 };

@@ -38,10 +38,13 @@ namespace kv {
             std::unordered_set<std::uint32_t> positions;
         };
 
-        std::map<std::uint32_t, std::string> ring_;  // position -> owner; ordered, since
-                                                // route() needs lower_bound
+        // Hash position -> server node name
+        std::map<std::uint32_t, std::string> ring_;
+    
         mutable std::shared_mutex mtx_;         // shared for reads, exclusive for writes
-        std::unordered_map<std::string, node_meta> v_node_;  // server -> its positions
+
+        // Server node name -> hash position
+        std::unordered_map<std::string, node_meta> v_node_;
 
         // Building blocks of the position hash. mix() is murmur3's fmix32: without
         // it, adjacent ids ("server#0", "server#1") land on adjacent positions and
