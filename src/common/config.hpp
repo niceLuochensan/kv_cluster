@@ -41,6 +41,10 @@ struct cluster_config {
     void build_ring(kv::consistent_hash& ch) const;
 
     const node_config* find_node(std::string_view server_name) const;
+
+    bool empty() const;
+
+    std::size_t count() const noexcept;
 private:
     //  Caller should know that the default_vnodes only can change in function
     //  load_config, and if not declared the default the default-default has

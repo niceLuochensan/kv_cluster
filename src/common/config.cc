@@ -181,3 +181,11 @@ const kv::node_config* kv::cluster_config::find_node(std::string_view server_nam
 
     return nullptr;
 }
+
+bool kv::cluster_config::empty() const {
+    return nodes_.empty();
+}
+
+std::size_t kv::cluster_config::count() const noexcept{
+    return nodes_.size();
+}
