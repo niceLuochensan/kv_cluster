@@ -86,7 +86,8 @@ Routing depends only on the key, not on `data`. The target server node does not 
 
 ## Configuration
 
-The cluster configuration is stored in `conf/cluster.conf` and caller can change it if need.
+The cluster configuration is stored in `conf/cluster.conf` and can be edited as needed.
+Changes take effect after restarting the server or client.
 ```conf
 # [vnodes] must come before [nodes]
 [vnodes] # Virtual-node counts
