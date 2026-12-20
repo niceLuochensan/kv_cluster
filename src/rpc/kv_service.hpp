@@ -9,6 +9,11 @@ namespace kv {
     public:
         explicit KvServiceImpl(kv::kv_store& store) : store_(store) {}
 
+        KvServiceImpl(const KvServiceImpl&) = delete;
+        KvServiceImpl operator=(const KvServiceImpl&) = delete;
+        KvServiceImpl(KvServiceImpl&&) = delete;
+        KvServiceImpl operator=(KvServiceImpl&&) = delete;
+
         void Set(google::protobuf::RpcController* controller, const SetRequest* req,
                  SetResponse* res, google::protobuf::Closure* done) override;
 

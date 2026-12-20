@@ -9,6 +9,11 @@ namespace kv
     public:
         explicit router(const cluster_config& cfg);
 
+        router(const router&) = delete;
+        router operator=(const router&) = delete;
+        router(router&&) = delete;
+        router operator=(router&&) = delete;
+
         const node_config* route (std::string_view key) const;
 
     private:
