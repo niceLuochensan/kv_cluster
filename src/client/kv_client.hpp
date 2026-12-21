@@ -27,8 +27,8 @@ namespace kv
         client(client&&) = delete;
         client operator=(client&&) = delete;
 
-        bool set(std::string_view key, std::string_view data);
-        bool get(std::string_view key, std::string& data, std::uint64_t* version = nullptr);
-        bool del(std::string_view key);
+        bool set(const std::string& key, const std::string& data);
+        bool get(const std::string& key, std::string& data, std::uint64_t* version = nullptr);
+        bool del(const std::string& key);
     };
 } // namespace kv

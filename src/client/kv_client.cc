@@ -1,5 +1,6 @@
 #include "kv_client.hpp"
 #include "kv_service.hpp"
+#include "kv.pb.h"
 
 #include <cstdio>
 
@@ -15,9 +16,9 @@ brpc::Channel* kv::client::get_channel(const std::string& addr) {
         }
     }
 /*
-    shard_lock to unique_lock has no lock
-    at this time the channel may be written
-    so we should get the cannel twice after get the unique lock
+    shard_lock to unique_lock has no lock,
+    at this time the channel may be written,
+    so we should get the cannel twice after get the unique lock.
 */
     std::unique_lock<std::shared_mutex> lock(mtx);
 
@@ -43,14 +44,17 @@ brpc::Channel* kv::client::get_channel(const std::string& addr) {
       v                 node                node       v
      set  --->  router  ---->   SetRequest  ---->  store.set  ---> ....
 */
-bool kv::client::set(std::string_view key, std::string_view data) {
+bool kv::client::set(const std::string& key, const std::string& data) {
 
     auto* node_config = router_.route(key);
-    if(node_config == nullptr)
+    if(node_config == nullptr){
+        std::fprintf(stderr, "route failed\n");
         return false;
+    }
     auto& addr = node_config->addr_;
     auto channel = get_channel(addr);
     if(!channel) {
+        std::fprintf(stderr, "channel init failed: %s\n", addr.c_str());
         return false;
     }
     brpc::Controller ctrl;
@@ -65,17 +69,26 @@ bool kv::client::set(std::string_view key, std::string_view data) {
 
     stub.Set(&ctrl, &req, &res, nullptr);
     
-    return !ctrl.Failed() && res.success();
+    if(ctrl.Failed()) {
+            std::fprintf(stderr, "rpc failed: %s\n", ctrl.ErrorText().c_str());
+            return false;
+    }
+
+    return res.success();
 }
 
-bool kv::client::get(std::string_view key, std::string& data, std::uint64_t* version) {
+bool kv::client::get(const std::string& key, std::string& data, std::uint64_t* version) {
     auto* node_config = router_.route(key);
-    if(node_config == nullptr)
+    if(node_config == nullptr){
+        std::fprintf(stderr, "route failed\n");
         return false;
+    }
     auto& addr = node_config->addr_;
     auto channel = get_channel(addr);
-    if(!channel)
+    if(!channel){
+        std::fprintf(stderr, "channel init failed: %s\n", addr.c_str());
         return false;
+    }
     brpc::Controller ctrl;
     kv::KvService_Stub stub(channel);
     kv::GetRequest req;
@@ -87,7 +100,14 @@ bool kv::client::get(std::string_view key, std::string& data, std::uint64_t* ver
 
     stub.Get(&ctrl, &req, &res, nullptr);
 
-    if(ctrl.Failed() || !res.found())   return false;
+    if(ctrl.Failed()) {
+        std::fprintf(stderr, "rpc failed: %s\n", ctrl.ErrorText().c_str());
+        return false;
+    }
+    if(!res.found()) {
+        std::fprintf(stderr, "`get` found error\n");
+        return false;
+    }
 
     data = res.data();
     if(version != nullptr) {
@@ -97,14 +117,18 @@ bool kv::client::get(std::string_view key, std::string& data, std::uint64_t* ver
     return true;
 }
 
-bool kv::client::del(std::string_view key) {
+bool kv::client::del(const std::string& key) {
     auto* node_config = router_.route(key);
-    if(node_config == nullptr)
+    if(node_config == nullptr){
+        std::fprintf(stderr, "route failed\n");
         return false;
+    }
     auto& addr = node_config->addr_;
     auto channel = get_channel(addr);
-    if(!channel)
+    if(!channel){
+        std::fprintf(stderr, "channel init failed: %s\n", addr.c_str());
         return false;
+    }
     brpc::Controller ctrl;
     kv::KvService_Stub stub(channel);
     kv::DelRequest req;
@@ -116,7 +140,10 @@ bool kv::client::del(std::string_view key) {
 
     stub.Del(&ctrl, &req, &res, nullptr);
 
-    if(ctrl.Failed())   return false;
+    if(ctrl.Failed()) {
+        std::fprintf(stderr, "rpc failed: %s\n", ctrl.ErrorText().c_str());
+        return false;
+    }
 
     return res.deleted();
 }
