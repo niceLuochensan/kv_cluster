@@ -1,3 +1,6 @@
+#ifndef KV_CLIENT_HPP
+#define KV_CLIENT_HPP
+
 #include "router.hpp"
 #include "brpc/channel.h"
 
@@ -32,3 +35,6 @@ namespace kv
         bool del(const std::string& key);
     };
 } // namespace kv
+
+
+#endif  // KV_CLIENT_HPP

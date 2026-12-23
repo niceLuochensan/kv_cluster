@@ -7,7 +7,7 @@
 #include <cstdio>
 
 namespace {
-    constexpr std::string default_addr_and_host = "127.0.0.1:8000";
+    const std::string default_addr_and_host = "127.0.0.1:8000";
 }
 
 int main(int argc, char** argv) {

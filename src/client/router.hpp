@@ -1,3 +1,6 @@
+#ifndef ROUTER_HPP
+#define ROUTER_HPP
+
 #include "hash_ring.hpp"
 #include "config.hpp"
 
@@ -22,3 +25,5 @@ namespace kv
 
     };
 } // namespace kv
+
+#endif // ROUTER_HPP
